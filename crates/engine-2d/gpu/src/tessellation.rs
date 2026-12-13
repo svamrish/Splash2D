@@ -32,7 +32,7 @@ pub struct Tessellator {
     pub min_size: n32,
     /// Size threshold in pixels above which `min_tolerance` is used (default: 50.0).
     pub max_size: n32,
-    /// Whether adaptive tessellation is enabled (default: true). When false, fixed 0.0001 is used.
+    /// Whether adaptive tessellation is enabled (default: false). When false, fixed 0.0001 is used.
     pub adaptive: bool,
 }
 
@@ -44,7 +44,7 @@ impl Tessellator {
             max_tolerance: n32::from(0.001),
             min_size: ref_size,
             max_size: ref_size * 500.0,
-            adaptive: true,
+            adaptive: false,
         }
     }
 

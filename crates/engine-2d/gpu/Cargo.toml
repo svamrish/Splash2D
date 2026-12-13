@@ -21,11 +21,15 @@ indexmap.workspace = true
 anyhow.workspace = true
 pollster.workspace = true
 
+[features]
+default = []
+webgl = ["wgpu/webgl"]
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { workspace = true, features = ["webgpu", "webgl"] }
+wgpu = { workspace = true, features = ["webgpu"] }
 web-sys = { workspace = true, features = ["console"] }
 
 [dev-dependencies]

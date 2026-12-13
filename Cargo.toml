@@ -50,3 +50,10 @@ wasm-bindgen-futures = "0.4"
 wasm-bindgen-test = "0.3.34"
 web-sys = "0.3"
 wgpu = "27.0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

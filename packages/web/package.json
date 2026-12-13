@@ -27,10 +27,15 @@
       "types": "./index.d.ts",
       "import": "./index.js"
     },
+    "./webgl": {
+      "types": "./dist/webgl/splash_web_webgl.d.ts",
+      "import": "./dist/webgl/splash_web_webgl.js"
+    },
     "./testing": "./testing/mock-splash-web.js",
     "./*": "./dist/*"
   },
   "sideEffects": [
+    "./index.js",
     "./dist/snippets/*"
   ],
   "scripts": {

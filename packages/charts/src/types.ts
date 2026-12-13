@@ -52,7 +52,7 @@ export interface GeoConfig {
 
 export type ChartOrientation = 'vertical' | 'horizontal';
 
-export type ChartRenderer = 'canvas' | 'webgpu' | 'auto';
+export type ChartRenderer = 'canvas' | 'webgpu' | 'webgl' | 'auto';
 
 export type ChartBackend = 'WebGPU' | 'Canvas2D';
 
@@ -178,7 +178,7 @@ export interface ChartOptions {
 }
 
 export interface ChartCreateOptions extends ChartOptions {
-  /** Rendering backend: `'canvas'` (Canvas 2D), `'webgpu'`, or `'auto'` (default `'canvas'`). */
+  /** Rendering backend: `'canvas'` (Canvas 2D), `'webgpu'`, `'webgl'` (loaded on demand), or `'auto'` (default `'canvas'`). */
   renderer?: ChartRenderer;
   /** Render loop mode (`'on-demand'` by default). */
   renderLoopMode?: 'on-demand' | 'continuous';

@@ -9,7 +9,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@splash2d/charts": ["./src/index.ts"],
-      "@splash2d/web": ["../web/dist/splash_web.d.ts"]
+      "@splash2d/web": ["../web/index.d.ts"]
     }
   },
   "include": ["src"]

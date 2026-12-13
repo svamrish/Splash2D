@@ -226,7 +226,8 @@ fn test_ellipse_vertex_count() {
 
     let ellipse = Ellipse::new(NormVector::new(n32::from(0.016), n32::from(0.016)));
     let path = ellipse.get_path().borrow().clone();
-    let tessellator = splash2d_gpu::Tessellator::new(n32::from(1.0 / 600.0));
+    let mut tessellator = splash2d_gpu::Tessellator::new(n32::from(1.0 / 600.0));
+    tessellator.set_adaptive(true);
     let [fill, stroke] = tessellator.tesellate(&path, [1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]);
     assert!(
         fill.len() <= 50,
@@ -257,7 +258,8 @@ fn test_mixed_shapes_stress() {
     geom.reserve(4_000_000);
     trans.reserve(50_000);
 
-    let tessellator = splash2d_gpu::Tessellator::new(n32::from(1.0 / 600.0));
+    let mut tessellator = splash2d_gpu::Tessellator::new(n32::from(1.0 / 600.0));
+    tessellator.set_adaptive(true);
 
     let ellipse = Ellipse::new(NormVector::new(n32::from(0.016), n32::from(0.016)));
     let path_e = ellipse.get_path().borrow().clone();
