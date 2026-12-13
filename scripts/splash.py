@@ -94,6 +94,17 @@ def build_parser() -> argparse.ArgumentParser:
     rel_sub = p_rel.add_subparsers(dest="release_action", required=True)
     rel_sub.add_parser("check", help="Verify lockstep version alignment across Cargo and npm manifests.")
     p_next = rel_sub.add_parser("next-version", help="Print the next SemVer version for release.")
+    p_next.add_argument(
+        "--bump",
+        choices=("major", "minor", "patch"),
+        default=None,
+        help="Explicit SemVer bump type (major, minor, or patch).",
+    )
+    p_next.add_argument(
+        "--branch",
+        default=None,
+        help="Source release branch name (release/{major,minor,patch}/**).",
+    )
     p_next.add_argument("--override", default=None, help="Explicit X.Y.Z version override.")
     p_stamp = rel_sub.add_parser("stamp", help="Stamp X.Y.Z across Cargo.toml and package.json files.")
     p_stamp.add_argument("version", help="SemVer version to stamp (e.g., 0.2.0).")
@@ -139,7 +150,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.release_action == "check":
                 check_release_manifests()
             elif args.release_action == "next-version":
-                print(compute_next_version(override=args.override))
+                print(
+                    compute_next_version(
+                        bump=args.bump,
+                        branch=args.branch,
+                        override=args.override,
+                    )
+                )
             elif args.release_action == "stamp":
                 stamp_version(args.version)
             elif args.release_action == "dry-run":

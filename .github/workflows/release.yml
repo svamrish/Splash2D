@@ -7,12 +7,20 @@ on:
     branches: ["release"]
   workflow_dispatch:
     inputs:
+      bump:
+        description: "SemVer bump type (used unless version_override is set)"
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
       dry_run:
         description: "Run packaging & publish dry-runs without publishing or tagging"
         type: boolean
         default: true
       version_override:
-        description: "Optional explicit SemVer override (e.g. 1.0.0)"
+        description: "Optional explicit SemVer override (e.g. 0.1.0 or 1.0.0)"
         type: string
         default: ""
 
@@ -69,11 +77,18 @@ jobs:
       - name: Install Monorepo Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Preview Next Release Version & Check Manifests
+      - name: Validate Release Branch Pattern & Preview Next Version
         run: |
+          HEAD_BRANCH="${{ github.head_ref }}"
+          echo "PR head branch: ${HEAD_BRANCH}"
           node ./scripts/run.mjs release check
-          NEXT_VER=$(node ./scripts/run.mjs release next-version)
-          echo "Next release version will be: v${NEXT_VER}"
+          NEXT_VER=$(python3 scripts/splash.py release next-version --branch "${HEAD_BRANCH}")
+          echo "Resolved release version for '${HEAD_BRANCH}': v${NEXT_VER}"
+          {
+            echo "### Release Preflight Summary"
+            echo "- **Source branch:** \`${HEAD_BRANCH}\`"
+            echo "- **Target version:** \`v${NEXT_VER}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Core Rust Tests
         run: cargo test -p splash-common -p splash2d-core -p splash2d-gpu --verbose
@@ -107,12 +122,27 @@ jobs:
 
       - name: Calculate Next SemVer
         id: calc
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           OVERRIDE="${{ inputs.version_override }}"
           if [ -n "$OVERRIDE" ]; then
             VER=$(python3 scripts/splash.py release next-version --override "$OVERRIDE")
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER=$(python3 scripts/splash.py release next-version --bump "${{ inputs.bump }}")
           else
-            VER=$(python3 scripts/splash.py release next-version)
+            # Detect merged PR source branch (release/major/**, release/minor/**, or release/patch/**)
+            SOURCE_BRANCH=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '.[0].head.ref // empty' 2>/dev/null || true)
+            if [ -z "$SOURCE_BRANCH" ]; then
+              COMMIT_MSG=$(git log -1 --pretty=%B)
+              SOURCE_BRANCH=$(echo "$COMMIT_MSG" | grep -oE 'release/(major|minor|patch)/[^[:space:]]+' | head -n 1 || true)
+            fi
+            if [ -z "$SOURCE_BRANCH" ]; then
+              echo "::error::Could not determine release/{major,minor,patch}/** source branch for commit ${{ github.sha }}."
+              exit 1
+            fi
+            echo "Detected release source branch: ${SOURCE_BRANCH}"
+            VER=$(python3 scripts/splash.py release next-version --branch "${SOURCE_BRANCH}")
           fi
           TAG="v${VER}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"

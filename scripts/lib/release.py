@@ -9,6 +9,8 @@ from pathlib import Path
 from .common import REPO_ROOT, Color, banner, log, run_cmd
 
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+RELEASE_BRANCH_RE = re.compile(r"^release/(major|minor|patch)/.+$")
+VALID_BUMPS = frozenset({"major", "minor", "patch"})
 WORKSPACE_PKG_VER_RE = re.compile(
     r'(\[workspace\.package\][\s\S]*?^\s*version\s*=\s*")([^"]+)(")',
     re.MULTILINE,
@@ -64,25 +66,56 @@ def _latest_v_tag() -> str | None:
     return None
 
 
-def compute_next_version(*, override: str | None = None) -> str:
-    """Compute the next lockstep SemVer version from Conventional Commits since the last v* tag."""
+def parse_bump_from_branch(branch: str) -> str:
+    """Extract 'major', 'minor', or 'patch' from a release/{major,minor,patch}/** branch name."""
+    normalized = branch.strip().removeprefix("refs/heads/")
+    match = RELEASE_BRANCH_RE.match(normalized)
+    if not match:
+        raise ValueError(
+            f"Branch '{branch}' does not match required release branch pattern "
+            "'release/major/**', 'release/minor/**', or 'release/patch/**'."
+        )
+    return match.group(1)
+
+
+def compute_next_version(
+    *,
+    bump: str | None = None,
+    branch: str | None = None,
+    override: str | None = None,
+) -> str:
+    """Compute the next lockstep SemVer version from a release branch, explicit bump, or commits."""
     if override:
         _parse_semver(override)
         return override.strip()
+
+    resolved_bump = bump.strip().lower() if bump else None
+    if branch:
+        resolved_bump = parse_bump_from_branch(branch)
+
+    if resolved_bump is not None and resolved_bump not in VALID_BUMPS:
+        raise ValueError(f"Invalid bump '{resolved_bump}' (expected one of: major, minor, patch)")
 
     manifest_ver = _read_workspace_version()
     manifest_tuple = _parse_semver(manifest_ver)
 
     latest_tag = _latest_v_tag()
+    base_tuple = _parse_semver(latest_tag[1:]) if latest_tag else manifest_tuple
+
+    # Explicit release branch (release/{major,minor,patch}/**) or --bump always increments deterministically.
+    if resolved_bump is not None:
+        major, minor, patch = base_tuple
+        if resolved_bump == "major":
+            return f"{major + 1}.0.0"
+        if resolved_bump == "minor":
+            return f"{major}.{minor + 1}.0"
+        return f"{major}.{minor}.{patch + 1}"
+
+    # Fallback when called without --branch or --bump (e.g., local preview).
     if not latest_tag:
-        # Inaugural release: publish the version currently in Cargo.toml (e.g. 0.1.0).
         return manifest_ver
 
-    tag_ver = latest_tag[1:]
-    tag_tuple = _parse_semver(tag_ver)
-
-    # Honor explicit manual version bumps already committed in Cargo.toml.
-    if manifest_tuple > tag_tuple:
+    if manifest_tuple > base_tuple:
         return manifest_ver
 
     res = run_cmd(
@@ -93,23 +126,22 @@ def compute_next_version(*, override: str | None = None) -> str:
     raw_log = res.stdout or ""
     commits = [chunk.strip() for chunk in raw_log.split("---COMMIT---") if chunk.strip()]
 
-    bump = "patch"
+    inferred = "patch"
     for commit in commits:
         lines = commit.splitlines()
         subject = lines[0].strip() if lines else ""
         if BREAKING_SUBJECT_RE.match(subject) or "BREAKING CHANGE:" in commit:
-            bump = "major"
+            inferred = "major"
             break
         if FEAT_SUBJECT_RE.match(subject):
-            bump = "minor"
+            inferred = "minor"
 
-    major, minor, patch = tag_tuple
-    if bump == "major":
+    major, minor, patch = base_tuple
+    if inferred == "major":
         if major == 0:
-            # Pre-1.0: breaking changes bump minor (0.x.y -> 0.(x+1).0)
             return f"0.{minor + 1}.0"
         return f"{major + 1}.0.0"
-    if bump == "minor":
+    if inferred == "minor":
         return f"{major}.{minor + 1}.0"
     return f"{major}.{minor}.{patch + 1}"
 
