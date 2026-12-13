@@ -16,6 +16,9 @@
     "ci:local": "node ./scripts/run.mjs ci",
     "publish:dry-run": "pnpm --filter @splash2d/web --filter @splash2d/charts publish --dry-run --no-git-checks",
     "publish:all": "pnpm --filter @splash2d/web --filter @splash2d/charts publish --access public",
+    "release:check": "node ./scripts/run.mjs release check",
+    "release:next-version": "node ./scripts/run.mjs release next-version",
+    "release:dry-run": "node ./scripts/run.mjs release dry-run",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },

@@ -72,7 +72,22 @@ pnpm run test
 
 # Full staged native + WASM + plugin + SDK build into build/
 pnpm run build:dist
+
+# Validate manifests and run Cargo + npm publish dry-runs
+pnpm run release:dry-run
 ```
+
+## Release Process (Immutable `release` Branch)
+
+Releases are published to **crates.io** (`splash-common`, `splash2d-core`, `splash2d-gpu`, `splash2d-charts`) and **npm** (`@splash2d/web`, `@splash2d/charts`) from the protected **`release`** branch via [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+1. Day-to-day changes merge into `main` using Conventional Commits (`feat:`, `fix:`, `feat!:`).
+2. When ready to publish, an authorized owner opens a PR from **`main` → `release`**. The `Release Preflight` check validates manifests, tests, WASM builds, `cargo package`, and `pnpm publish --dry-run`.
+3. Merging the PR into `release` automatically computes the next lockstep SemVer from commits since the last `v*` tag (or honors an explicit version bump in `Cargo.toml`), publishes to crates.io and npm (`--provenance`), tags `vX.Y.Z` + creates a GitHub Release, and opens a version-sync PR back to `main` without ever pushing directly to `release`.
+
+### One-Time GitHub Setup
+- **Branch Ruleset (`release`)**: Require PRs before merging, restrict merges to repository owners/admins, block force pushes and deletions, and require `Release Preflight`.
+- **Environment (`release`)**: Add `CARGO_REGISTRY_TOKEN` and `NPM_TOKEN`, restrict deployment branches to `release` only, and optionally require owner approval.
 
 ## License
 

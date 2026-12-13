@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Common animation, event, and mathematical primitives for the Splash engine"
+keywords = ["splash", "2d", "graphics", "animation", "color"]
+categories = ["graphics", "rendering"]
 
 [dependencies]
 serde.workspace = true
@@ -22,6 +24,3 @@ libloading = { workspace = true, optional = true }
 [features]
 default = []
 loader = ["dep:libloading"]
-
-[dev-dependencies]
-splash-common = { path = "." }

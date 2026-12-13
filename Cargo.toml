@@ -17,10 +17,10 @@ repository = "https://github.com/svamrish/Splash2D"
 
 [workspace.dependencies]
 # Internal workspace crates
-splash-common = { path = "crates/foundation/common" }
-splash2d-core = { path = "crates/engine-2d/core" }
-splash2d-gpu = { path = "crates/engine-2d/gpu" }
-splash2d-charts = { path = "crates/plugins/charts" }
+splash-common = { version = "0.1.0", path = "crates/foundation/common" }
+splash2d-core = { version = "0.1.0", path = "crates/engine-2d/core" }
+splash2d-gpu = { version = "0.1.0", path = "crates/engine-2d/gpu" }
+splash2d-charts = { version = "0.1.0", path = "crates/plugins/charts" }
 
 # Shared external crates
 anyhow = "1.0.100"

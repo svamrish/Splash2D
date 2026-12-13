@@ -957,7 +957,6 @@ dependencies = [
  "once_cell",
  "serde",
  "serde_json",
- "splash-common",
  "uuid",
 ]
 
@@ -992,7 +991,6 @@ dependencies = [
  "serde_json",
  "slab",
  "splash-common",
- "splash2d-core",
  "uuid",
 ]
 

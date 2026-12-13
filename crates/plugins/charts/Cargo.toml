@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Native-compatible, high-performance 2D charting engine for Splash"
+keywords = ["splash", "charts", "dataviz", "2d", "graphics"]
+categories = ["visualization", "graphics"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

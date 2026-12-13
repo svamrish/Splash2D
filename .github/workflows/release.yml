@@ -1,0 +1,291 @@
+name: Release (crates.io & npm)
+
+on:
+  pull_request:
+    branches: ["release"]
+  push:
+    branches: ["release"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run packaging & publish dry-runs without publishing or tagging"
+        type: boolean
+        default: true
+      version_override:
+        description: "Optional explicit SemVer override (e.g. 1.0.0)"
+        type: string
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # =========================================================================
+  # Gate 1: PR Preflight Check (runs on PRs targeting immutable `release`)
+  # =========================================================================
+  preflight:
+    name: Release Preflight
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libasound2-dev libudev-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
+
+      - name: Install wasm-pack
+        run: |
+          if ! command -v wasm-pack >/dev/null 2>&1; then
+            curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh -s -- -y
+          fi
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install Monorepo Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Preview Next Release Version & Check Manifests
+        run: |
+          node ./scripts/run.mjs release check
+          NEXT_VER=$(node ./scripts/run.mjs release next-version)
+          echo "Next release version will be: v${NEXT_VER}"
+
+      - name: Run Core Rust Tests
+        run: cargo test -p splash-common -p splash2d-core -p splash2d-gpu --verbose
+
+      - name: Build WASM, Plugins & Frontend Packages
+        run: |
+          pnpm run build:all
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Validate Cargo & npm Packaging (Dry-Run)
+        run: node ./scripts/run.mjs release dry-run
+
+  # =========================================================================
+  # Step 1: Compute SemVer Version on Merge to Immutable `release` Branch
+  # =========================================================================
+  version:
+    name: Compute Release Version
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.calc.outputs.version }}
+      tag: ${{ steps.calc.outputs.tag }}
+      already_exists: ${{ steps.calc.outputs.already_exists }}
+      is_dry_run: ${{ steps.calc.outputs.is_dry_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate Next SemVer
+        id: calc
+        run: |
+          OVERRIDE="${{ inputs.version_override }}"
+          if [ -n "$OVERRIDE" ]; then
+            VER=$(python3 scripts/splash.py release next-version --override "$OVERRIDE")
+          else
+            VER=$(python3 scripts/splash.py release next-version)
+          fi
+          TAG="v${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "already_exists=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Tag ${TAG} already exists; skipping publish."
+          else
+            echo "already_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "is_dry_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_dry_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "Resolved release version: ${VER} (tag: ${TAG})"
+
+  # =========================================================================
+  # Step 2a: Publish Rust Crates to crates.io (Topological Workspace Order)
+  # =========================================================================
+  publish-cargo:
+    name: Publish to crates.io
+    needs: version
+    if: needs.version.outputs.already_exists != 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libasound2-dev libudev-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
+
+      - name: Stamp Release Version (${{ needs.version.outputs.version }})
+        run: python3 scripts/splash.py release stamp "${{ needs.version.outputs.version }}"
+
+      - name: Publish Workspace Crates to crates.io (Dry-Run)
+        if: needs.version.outputs.is_dry_run == 'true'
+        run: cargo package --workspace --no-verify --allow-dirty --exclude splash2d-web
+
+      - name: Publish Workspace Crates to crates.io
+        if: needs.version.outputs.is_dry_run != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --workspace --allow-dirty
+
+  # =========================================================================
+  # Step 2b: Build WASM + SDKs & Publish Packages to npm (with Provenance)
+  # =========================================================================
+  publish-npm:
+    name: Publish to npm
+    needs: version
+    if: needs.version.outputs.already_exists != 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        run: |
+          if ! command -v wasm-pack >/dev/null 2>&1; then
+            curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh -s -- -y
+          fi
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+          cache: "pnpm"
+
+      - name: Stamp Release Version (${{ needs.version.outputs.version }})
+        run: python3 scripts/splash.py release stamp "${{ needs.version.outputs.version }}"
+
+      - name: Install, Build & Test Packages
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build:all
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Publish Packages to npm (Dry-Run)
+        if: needs.version.outputs.is_dry_run == 'true'
+        run: pnpm -r publish --dry-run --no-git-checks
+
+      - name: Publish Packages to npm
+        if: needs.version.outputs.is_dry_run != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm -r publish --access public --provenance --no-git-checks
+
+  # =========================================================================
+  # Step 3: Tag Release, Create GitHub Release & Open Version-Sync PR to main
+  # =========================================================================
+  tag-and-sync:
+    name: Tag Release & Sync main
+    needs: [version, publish-cargo, publish-npm]
+    if: needs.version.outputs.already_exists != 'true' && needs.version.outputs.is_dry_run != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create Git Tag & GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.version.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" "${{ github.sha }}" -m "Release ${TAG}"
+          git push origin "${TAG}"
+          gh release create "${TAG}" --title "Splash2D ${TAG}" --generate-notes
+
+      - name: Open Version-Sync PR to main (keeps `release` immutable)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${{ needs.version.outputs.version }}"
+          TAG="${{ needs.version.outputs.tag }}"
+          SYNC_BRANCH="chore/sync-version-${TAG}"
+
+          git fetch origin main
+          git checkout -B "${SYNC_BRANCH}" origin/main
+          python3 scripts/splash.py release stamp "${VER}"
+
+          if git diff --quiet; then
+            echo "main is already at version ${VER}; no sync PR needed."
+            exit 0
+          fi
+
+          git add Cargo.toml package.json packages/*/package.json
+          git commit -m "chore(release): sync manifests to ${TAG}"
+          git push -f origin "${SYNC_BRANCH}"
+
+          gh pr create \
+            --base main \
+            --head "${SYNC_BRANCH}" \
+            --title "chore(release): sync manifests to ${TAG}" \
+            --body "Automated version sync after publishing **${TAG}** from the immutable \`release\` branch to crates.io and npm." \
+            || echo "Sync PR already exists."

@@ -16,6 +16,12 @@ from lib.build import run_full_build, run_wasm_build
 from lib.ci import VALID_JOBS, run_local_ci
 from lib.common import Color, log
 from lib.health import run_health_check
+from lib.release import (
+    check_release_manifests,
+    compute_next_version,
+    run_release_dry_run,
+    stamp_version,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,6 +86,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ci.add_argument("--dry-run", action="store_true", help="Validate workflow steps without running containers.")
     p_ci.add_argument("--verbose", action="store_true", help="Enable verbose act logging (-v).")
 
+    # release
+    p_rel = sub.add_parser(
+        "release",
+        help="Check manifests, compute SemVer, stamp versions, or run publish dry-runs.",
+    )
+    rel_sub = p_rel.add_subparsers(dest="release_action", required=True)
+    rel_sub.add_parser("check", help="Verify lockstep version alignment across Cargo and npm manifests.")
+    p_next = rel_sub.add_parser("next-version", help="Print the next SemVer version for release.")
+    p_next.add_argument("--override", default=None, help="Explicit X.Y.Z version override.")
+    p_stamp = rel_sub.add_parser("stamp", help="Stamp X.Y.Z across Cargo.toml and package.json files.")
+    p_stamp.add_argument("version", help="SemVer version to stamp (e.g., 0.2.0).")
+    p_dry = rel_sub.add_parser("dry-run", help="Run manifest check, cargo package, and pnpm publish --dry-run.")
+    p_dry.add_argument("--offline", action="store_true", help="Pass --offline to cargo package.")
+
     return parser
 
 
@@ -115,6 +135,15 @@ def main(argv: list[str] | None = None) -> int:
                 dry_run=args.dry_run,
                 verbose=args.verbose,
             )
+        elif args.command == "release":
+            if args.release_action == "check":
+                check_release_manifests()
+            elif args.release_action == "next-version":
+                print(compute_next_version(override=args.override))
+            elif args.release_action == "stamp":
+                stamp_version(args.version)
+            elif args.release_action == "dry-run":
+                run_release_dry_run(offline=args.offline)
         else:
             parser.error(f"Unknown command: {args.command}")
         return 0

@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "WebGPU hardware-accelerated rendering backend for Splash2D"
+keywords = ["splash", "2d", "wgpu", "webgpu", "graphics"]
+categories = ["graphics", "rendering::graphics-api"]
 
 [dependencies]
 splash2d-core.workspace = true

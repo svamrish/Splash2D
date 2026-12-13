@@ -16,6 +16,7 @@
   "module": "./index.js",
   "types": "./index.d.ts",
   "files": [
+    "README.md",
     "index.js",
     "index.d.ts",
     "dist",

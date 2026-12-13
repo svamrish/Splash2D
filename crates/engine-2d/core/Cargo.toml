@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Core 2D rendering and animation engine for Splash2D"
+keywords = ["splash", "2d", "graphics", "vector", "animation"]
+categories = ["graphics", "rendering::engine"]
 
 [dependencies]
 serde.workspace = true
@@ -31,4 +33,3 @@ parallel = ["rayon"]
 
 [dev-dependencies]
 pollster.workspace = true
-splash2d-core = { path = "." }
