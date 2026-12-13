@@ -1,11 +1,8 @@
 name: Release (crates.io & npm)
 
 on:
-  pull_request:
-    branches: ["master"]
   push:
     branches:
-      - "master"
       - "release/major/**"
       - "release/minor/**"
       - "release/patch/**"
@@ -20,7 +17,7 @@ on:
           - minor
           - major
       dry_run:
-        description: "Run packaging & publish dry-runs without publishing or tagging"
+        description: "Run packaging & publish dry-runs without publishing, tagging, or merging to master"
         type: boolean
         default: true
       version_override:
@@ -38,14 +35,13 @@ concurrency:
 
 jobs:
   # =========================================================================
-  # Gate 1: Release Preflight (runs on release/{major,minor,patch}/** pushes & PRs to `master`)
+  # Gate 1: Release Preflight (runs on release/{major,minor,patch}/** & workflow_dispatch)
   # =========================================================================
   preflight:
     name: Release Preflight
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout PR
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -83,14 +79,23 @@ jobs:
 
       - name: Validate Release Branch Pattern & Preview Next Version
         run: |
-          HEAD_BRANCH="${{ github.head_ref || github.ref_name }}"
-          echo "Release branch: ${HEAD_BRANCH}"
           node ./scripts/run.mjs release check
-          NEXT_VER=$(python3 scripts/splash.py release next-version --branch "${HEAD_BRANCH}")
-          echo "Resolved release version for '${HEAD_BRANCH}': v${NEXT_VER}"
+          SOURCE_BRANCH="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            OVERRIDE="${{ inputs.version_override }}"
+            if [ -n "$OVERRIDE" ]; then
+              NEXT_VER=$(python3 scripts/splash.py release next-version --override "$OVERRIDE")
+            else
+              NEXT_VER=$(python3 scripts/splash.py release next-version --bump "${{ inputs.bump }}")
+            fi
+          else
+            echo "Release branch: ${SOURCE_BRANCH}"
+            NEXT_VER=$(python3 scripts/splash.py release next-version --branch "${SOURCE_BRANCH}")
+          fi
+          echo "Resolved release version for '${SOURCE_BRANCH}': v${NEXT_VER}"
           {
             echo "### Release Preflight Summary"
-            echo "- **Source branch:** \`${HEAD_BRANCH}\`"
+            echo "- **Source branch:** \`${SOURCE_BRANCH}\`"
             echo "- **Target version:** \`v${NEXT_VER}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -107,11 +112,11 @@ jobs:
         run: node ./scripts/run.mjs release dry-run
 
   # =========================================================================
-  # Step 1: Compute SemVer Version on Merge to Immutable `master` Branch
+  # Step 1: Compute SemVer Version from release/{major,minor,patch}/** Branch
   # =========================================================================
   version:
     name: Compute Release Version
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch'
+    needs: preflight
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.calc.outputs.version }}
@@ -127,8 +132,6 @@ jobs:
 
       - name: Calculate Next SemVer
         id: calc
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           OVERRIDE="${{ inputs.version_override }}"
           if [ -n "$OVERRIDE" ]; then
@@ -136,22 +139,8 @@ jobs:
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             VER=$(python3 scripts/splash.py release next-version --bump "${{ inputs.bump }}")
           else
-            # Detect merged PR source branch targeting master (release/major/**, release/minor/**, or release/patch/**)
-            SOURCE_BRANCH=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" \
-              --jq '[.[] | select(.base.ref == "master" and (.head.ref | test("^release/(major|minor|patch)/")))] | .[0].head.ref // empty' \
-              2>/dev/null || true)
-            if [ -z "$SOURCE_BRANCH" ]; then
-              COMMIT_MSG=$(git log -1 --pretty=%B)
-              SOURCE_BRANCH=$(echo "$COMMIT_MSG" | grep -oE 'release/(major|minor|patch)/[^[:space:]]+' | head -n 1 || true)
-            fi
-            if [ -z "$SOURCE_BRANCH" ]; then
-              echo "::notice::Commit ${{ github.sha }} was not merged from a release/{major,minor,patch}/** branch; skipping release publish."
-              echo "should_publish=false" >> "$GITHUB_OUTPUT"
-              echo "already_exists=false" >> "$GITHUB_OUTPUT"
-              echo "is_dry_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "Detected release source branch: ${SOURCE_BRANCH}"
+            SOURCE_BRANCH="${{ github.ref_name }}"
+            echo "Release source branch: ${SOURCE_BRANCH}"
             VER=$(python3 scripts/splash.py release next-version --branch "${SOURCE_BRANCH}")
           fi
           TAG="v${VER}"
@@ -275,10 +264,10 @@ jobs:
         run: pnpm -r publish --access public --provenance --no-git-checks
 
   # =========================================================================
-  # Step 3: Tag Release, Create GitHub Release & Open Version-Sync PR to main
+  # Step 3: Tag Release, Merge to master & Open Version-Sync PR to main
   # =========================================================================
   tag-and-sync:
-    name: Tag Release & Sync main
+    name: Tag Release, Merge to master & Sync main
     needs: [version, publish-cargo, publish-npm]
     if: needs.version.outputs.should_publish == 'true' && needs.version.outputs.already_exists != 'true' && needs.version.outputs.is_dry_run != 'true'
     runs-on: ubuntu-24.04
@@ -302,7 +291,35 @@ jobs:
           git push origin "${TAG}"
           gh release create "${TAG}" --title "Splash2D ${TAG}" --generate-notes
 
-      - name: Open Version-Sync PR to main (keeps `master` immutable)
+      - name: Merge Successful Release Branch into master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.version.outputs.tag }}"
+          SOURCE_BRANCH="${{ github.ref_name }}"
+          if [ "${SOURCE_BRANCH}" = "master" ]; then
+            echo "Already on master; skipping merge."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin master
+          git checkout -B master origin/master
+          git merge --no-ff "${{ github.sha }}" -m "chore(release): merge ${SOURCE_BRANCH} (${TAG}) into master"
+          if git push origin master; then
+            echo "Merged ${SOURCE_BRANCH} (${TAG}) into master."
+          else
+            echo "::warning::Direct push to protected master branch was rejected; opening a PR from ${SOURCE_BRANCH} into master."
+            gh pr create \
+              --base master \
+              --head "${SOURCE_BRANCH}" \
+              --title "chore(release): merge ${TAG} into master" \
+              --body "Automated merge of published release **${TAG}** from \`${SOURCE_BRANCH}\` into \`master\`." \
+              || echo "PR into master already exists."
+          fi
+
+      - name: Open Version-Sync PR to main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -310,6 +327,8 @@ jobs:
           TAG="${{ needs.version.outputs.tag }}"
           SYNC_BRANCH="chore/sync-version-${TAG}"
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B "${SYNC_BRANCH}" origin/main
           python3 scripts/splash.py release stamp "${VER}"
@@ -327,5 +346,5 @@ jobs:
             --base main \
             --head "${SYNC_BRANCH}" \
             --title "chore(release): sync manifests to ${TAG}" \
-            --body "Automated version sync after publishing **${TAG}** from the immutable \`master\` branch to crates.io and npm." \
+            --body "Automated version sync after publishing **${TAG}** from \`${{ github.ref_name }}\` to crates.io and npm." \
             || echo "Sync PR already exists."
