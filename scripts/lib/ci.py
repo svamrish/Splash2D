@@ -22,6 +22,8 @@ from .common import (
 
 VALID_JOBS: tuple[str, ...] = (
     "splash-2d",
+    "plugins",
+    "runtime-extensions",
     "native",
     "wasm-and-web",
     "changes",
@@ -29,6 +31,7 @@ VALID_JOBS: tuple[str, ...] = (
 )
 
 JOB_ALIASES: dict[str, str] = {
+    "runtime-extensions": "plugins",
     "native": "splash-2d",
     "wasm-and-web": "splash-2d",
 }

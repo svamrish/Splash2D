@@ -20,6 +20,7 @@ jobs:
       pull-requests: read
     outputs:
       splash_2d: ${{ steps.filter.outputs.splash_2d }}
+      plugins: ${{ steps.filter.outputs.plugins }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,7 +33,8 @@ jobs:
         with:
           filters: |
             splash_2d:
-              - 'crates/**'
+              - 'crates/engine-2d/**'
+              - 'crates/foundation/**'
               - 'packages/**'
               - 'scripts/build-wasm.mjs'
               - 'scripts/run.mjs'
@@ -44,12 +46,18 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/rust.yml'
+            plugins:
+              - 'crates/plugins/**'
+              - 'packages/web/extensions/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/rust.yml'
 
   # =========================================================================
-  # Splash 2D & Charts Pipeline (Native Desktop, WebAssembly & TypeScript)
+  # Path 1: Splash 2D Core Engine Pipeline (Native Desktop, WASM & Packages)
   # =========================================================================
   splash-2d:
-    name: Splash 2D & Charts (Native & Web)
+    name: Splash 2D Core (Native & Web)
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.splash_2d == 'true' }}
     runs-on: ubuntu-24.04
@@ -73,19 +81,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libx11-dev libasound2-dev libudev-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
 
-      - name: Check Formatting
-        run: cargo fmt --all -- --check
+      - name: Check Formatting (Splash 2D Core)
+        run: cargo fmt --package splash-common --package splash2d-core --package splash2d-gpu --package splash2d-web -- --check
         continue-on-error: true
 
-      - name: Run Clippy
-        run: cargo clippy --workspace -- -D warnings
+      - name: Run Clippy (Splash 2D Core)
+        run: cargo clippy -p splash-common -p splash2d-core -p splash2d-gpu -p splash2d-web -- -D warnings
         continue-on-error: true
 
-      - name: Build Workspace (Release)
-        run: cargo build --workspace --release
+      - name: Build Splash 2D Core & GPU (Release)
+        run: cargo build -p splash-common -p splash2d-core -p splash2d-gpu --release
 
-      - name: Run Native & Core Tests
-        run: cargo test --workspace --verbose
+      - name: Run Splash 2D Core & GPU Tests
+        run: cargo test -p splash-common -p splash2d-core -p splash2d-gpu --verbose
 
       - name: Install wasm-pack
         run: |
@@ -93,7 +101,7 @@ jobs:
             curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh -s -- -y
           fi
 
-      - name: Build Splash 2D WebAssembly Package
+      - name: Build Splash 2D WebAssembly Package & Plugins
         run: |
           node ./scripts/build-wasm.mjs
           mkdir -p build/splash2d/wasm
@@ -134,10 +142,99 @@ jobs:
           name: splash2d-wasm-pkg
           path: build/splash2d/wasm/
 
-      - name: Upload Splash Charts Library Build
+      - name: Upload Splash Charts Plugin SDK Build
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           name: splash-charts-library
           path: build/charts/
+          if-no-files-found: ignore
+
+  # =========================================================================
+  # Path 2: Plugins & Extensions Pipeline (Auto-discovered crates/plugins/*)
+  # =========================================================================
+  plugins:
+    name: Splash 2D Plugins & Extensions
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.plugins == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libasound2-dev libudev-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
+
+      - name: Discover Plugin Crates
+        id: discover
+        run: |
+          CRATES=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); from lib.build import discover_plugin_crates; print(' '.join(discover_plugin_crates()))")
+          echo "crates=$CRATES" >> "$GITHUB_OUTPUT"
+          echo "Discovered plugin crates: $CRATES"
+
+      - name: Run Clippy on Plugins
+        if: steps.discover.outputs.crates != ''
+        run: |
+          FLAGS=""
+          for c in ${{ steps.discover.outputs.crates }}; do FLAGS="$FLAGS -p $c"; done
+          cargo clippy $FLAGS -- -D warnings
+        continue-on-error: true
+
+      - name: Build Native Plugin Libraries (Release)
+        if: steps.discover.outputs.crates != ''
+        run: |
+          FLAGS=""
+          for c in ${{ steps.discover.outputs.crates }}; do FLAGS="$FLAGS -p $c"; done
+          cargo build $FLAGS --release
+
+      - name: Build WebAssembly Plugin Modules (Release)
+        if: steps.discover.outputs.crates != ''
+        run: |
+          FLAGS=""
+          for c in ${{ steps.discover.outputs.crates }}; do FLAGS="$FLAGS -p $c"; done
+          cargo build $FLAGS --target wasm32-unknown-unknown --release
+
+      - name: Run Plugin Tests
+        if: steps.discover.outputs.crates != ''
+        run: |
+          FLAGS=""
+          for c in ${{ steps.discover.outputs.crates }}; do FLAGS="$FLAGS -p $c"; done
+          cargo test $FLAGS --verbose
+
+      - name: Stage Plugin Artifacts
+        if: steps.discover.outputs.crates != ''
+        run: |
+          mkdir -p build/extensions/native build/extensions/web
+          for c in ${{ steps.discover.outputs.crates }}; do
+            STEM="${c//-/_}"
+            find target/release -maxdepth 1 -type f \( -name "*${STEM}.so" -o -name "*${STEM}.dll" -o -name "*${STEM}.dylib" \) -exec cp {} build/extensions/native/ \; 2>/dev/null || true
+            find target/wasm32-unknown-unknown/release -maxdepth 1 -type f -name "${STEM}.wasm" -exec cp {} build/extensions/web/ \; 2>/dev/null || true
+          done
+          cp -f packages/web/extensions/*.js build/extensions/web/ 2>/dev/null || true
+
+      - name: Upload Native Plugin Artifacts
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: splash2d-plugins-native
+          path: build/extensions/native/
+          if-no-files-found: ignore
+
+      - name: Upload WebAssembly Plugin Artifacts
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: splash2d-plugins-web
+          path: build/extensions/web/
           if-no-files-found: ignore

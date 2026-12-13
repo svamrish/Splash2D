@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.23.0",
-  "description": "Polyglot monorepo workspace for Splash 2D graphics engine and charts",
+  "description": "Splash 2D graphics engine monorepo with pluggable extensions (Charts, etc.)",
   "scripts": {
     "build:wasm": "node ./scripts/run.mjs wasm",
     "build:wasm:dev": "node ./scripts/run.mjs wasm --dev",
