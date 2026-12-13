@@ -86,7 +86,7 @@ Releases are published to **crates.io** (`splash-common`, `splash2d-core`, `spla
    - `release/patch/**` → increments **patch** (`X.Y.Z` → `X.Y.(Z+1)`)
    - `release/minor/**` → increments **minor** (`X.Y.Z` → `X.(Y+1).0`)
    - `release/major/**` → increments **major** (`X.Y.Z` → `(X+1).0.0`)
-3. On the PR, `Release Preflight` enforces the `release/{major,minor,patch}/**` branch name, previews the target version, and runs tests, WASM/package builds, `cargo package`, and `pnpm publish --dry-run`.
+3. Creating/pushing the `release/{major,minor,patch}/**` branch (and opening the PR to `master`) automatically runs `Release Preflight`, which validates the branch name, previews the target version, and runs tests, WASM/package builds, `cargo package`, and `pnpm publish --dry-run`.
 4. Merging the PR into `master` automatically stamps the bumped lockstep version in the runner workspace, publishes to crates.io and npm (`--provenance`), tags `vX.Y.Z` + creates a GitHub Release, and opens a version-sync PR back to `main` without ever pushing directly to `master`.
 
 ### One-Time GitHub & npm Setup

@@ -4,7 +4,11 @@ on:
   pull_request:
     branches: ["master"]
   push:
-    branches: ["master"]
+    branches:
+      - "master"
+      - "release/major/**"
+      - "release/minor/**"
+      - "release/patch/**"
   workflow_dispatch:
     inputs:
       bump:
@@ -34,11 +38,11 @@ concurrency:
 
 jobs:
   # =========================================================================
-  # Gate 1: PR Preflight Check (runs on PRs targeting immutable `master`)
+  # Gate 1: Release Preflight (runs on release/{major,minor,patch}/** pushes & PRs to `master`)
   # =========================================================================
   preflight:
     name: Release Preflight
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout PR
@@ -79,8 +83,8 @@ jobs:
 
       - name: Validate Release Branch Pattern & Preview Next Version
         run: |
-          HEAD_BRANCH="${{ github.head_ref }}"
-          echo "PR head branch: ${HEAD_BRANCH}"
+          HEAD_BRANCH="${{ github.head_ref || github.ref_name }}"
+          echo "Release branch: ${HEAD_BRANCH}"
           node ./scripts/run.mjs release check
           NEXT_VER=$(python3 scripts/splash.py release next-version --branch "${HEAD_BRANCH}")
           echo "Resolved release version for '${HEAD_BRANCH}': v${NEXT_VER}"
@@ -107,7 +111,7 @@ jobs:
   # =========================================================================
   version:
     name: Compute Release Version
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.calc.outputs.version }}
