@@ -1,0 +1,77 @@
+[package]
+name = "splash2d-web"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WebAssembly bindings for Splash2D"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+splash2d-core.workspace = true
+splash2d-charts = { workspace = true, optional = true }
+splash2d-gpu = { workspace = true, optional = true }
+getrandom.workspace = true
+wasm-bindgen.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+js-sys.workspace = true
+console_error_panic_hook = { workspace = true, optional = true }
+wasm-bindgen-futures.workspace = true
+roxmltree.workspace = true
+uuid = { workspace = true, features = ["js"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true, features = ["webgpu", "webgl"], optional = true }
+
+[features]
+default = ["canvas", "gpu", "charts"]
+canvas = []
+gpu = ["wgpu", "dep:splash2d-gpu"]
+charts = ["dep:splash2d-charts"]
+rayon = ["splash2d-core/rayon"]
+parallel = ["rayon"]
+
+[dependencies.web-sys]
+workspace = true
+features = [
+  "console",
+  "CanvasRenderingContext2d",
+  "HtmlCanvasElement",
+  "HtmlImageElement",
+  "Document",
+  "Window",
+  "Element",
+  "DomRect",
+  "Performance",
+  "ImageData",
+  "TextMetrics",
+  "Response",
+  "OffscreenCanvas",
+  "OffscreenCanvasRenderingContext2d",
+  "Blob",
+  "BlobPropertyBag",
+  "ImageBitmap",
+  "MouseEvent",
+  "PointerEvent",
+]
+
+[dev-dependencies]
+pollster.workspace = true
+wasm-bindgen-test.workspace = true
+splash2d-gpu.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+wgpu.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wgpu = { workspace = true, features = ["webgpu", "webgl"] }
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

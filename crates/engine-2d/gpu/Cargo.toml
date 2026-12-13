@@ -1,0 +1,30 @@
+[package]
+name = "splash2d-gpu"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WebGPU hardware-accelerated rendering backend for Splash2D"
+
+[dependencies]
+splash2d-core.workspace = true
+bytemuck.workspace = true
+lyon_tessellation.workspace = true
+lyon_path.workspace = true
+log.workspace = true
+instant.workspace = true
+fontdue.workspace = true
+indexmap.workspace = true
+anyhow.workspace = true
+pollster.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true, features = ["webgpu", "webgl"] }
+web-sys = { workspace = true, features = ["console"] }
+
+[dev-dependencies]
+pollster.workspace = true

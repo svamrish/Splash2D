@@ -1,0 +1,38 @@
+{
+  "name": "splash2d-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "description": "Polyglot monorepo workspace for Splash 2D graphics engine and charts",
+  "scripts": {
+    "build:wasm": "node ./scripts/run.mjs wasm",
+    "build:wasm:dev": "node ./scripts/run.mjs wasm --dev",
+    "build:packages": "pnpm --filter \"./packages/*\" run build",
+    "build": "pnpm run build:packages",
+    "build:all": "pnpm run build:wasm && pnpm run build:packages",
+    "build:dist": "node ./scripts/run.mjs build",
+    "health": "node ./scripts/run.mjs health",
+    "ci:local": "node ./scripts/run.mjs ci",
+    "publish:dry-run": "pnpm --filter @splash2d/web --filter @splash2d/charts publish --dry-run --no-git-checks",
+    "publish:all": "pnpm --filter @splash2d/web --filter @splash2d/charts publish --access public",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "keywords": [
+    "splash",
+    "splash2d",
+    "charts",
+    "graphics-engine",
+    "webassembly",
+    "wgpu",
+    "webgpu",
+    "monorepo"
+  ],
+  "license": "MIT OR Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  }
+}

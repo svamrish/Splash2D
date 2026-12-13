@@ -1,0 +1,27 @@
+[package]
+name = "splash-common"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Common animation, event, and mathematical primitives for the Splash engine"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+dyn-clone.workspace = true
+log.workspace = true
+instant.workspace = true
+uuid = { workspace = true, features = ["serde", "js"] }
+once_cell.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libloading = { workspace = true, optional = true }
+
+[features]
+default = []
+loader = ["dep:libloading"]
+
+[dev-dependencies]
+splash-common = { path = "." }

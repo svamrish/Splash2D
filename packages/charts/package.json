@@ -1,0 +1,37 @@
+{
+  "name": "@splash2d/charts",
+  "version": "0.1.0",
+  "description": "High-performance vector charts and data visualization engine for Splash 2D",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/svamrish/Splash2D.git",
+    "directory": "packages/charts"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepublishOnly": "pnpm run build",
+    "build": "node scripts/build-lib.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild tests/Chart.test.ts tests/Color.test.ts tests/Gradient.test.ts --bundle --platform=node --format=esm --external:node:test --external:node:assert --external:node:assert/strict --alias:@splash2d/web=../web/testing/mock-splash-web.js --outdir=tests/.dist && node --test tests/.dist/*.js && node -e \"fs.rmSync('tests/.dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@splash2d/web": "workspace:*"
+  }
+}

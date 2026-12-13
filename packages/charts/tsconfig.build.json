@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@splash2d/charts": ["./src/index.ts"],
+      "@splash2d/web": ["../web/dist/splash_web.d.ts"]
+    }
+  },
+  "include": ["src"]
+}

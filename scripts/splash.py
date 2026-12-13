@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Unified cross-platform CLI for building, auditing, and testing Splash."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# Ensure scripts/ is on sys.path regardless of working directory
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from lib.build import run_full_build, run_wasm_build
+from lib.ci import VALID_JOBS, run_local_ci
+from lib.common import Color, log
+from lib.health import run_health_check
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="splash.py",
+        description="Cross-platform build, WebAssembly, health audit, and local CI CLI for Splash.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # build
+    p_build = sub.add_parser(
+        "build",
+        help="Build native libraries, WASM package, extensions, and frontend SDKs into build/.",
+    )
+    p_build.add_argument("--dev", action="store_true", help="Build debug/development profile instead of release.")
+    p_build.add_argument("--skip-native", action="store_true", help="Skip native Rust workspace build.")
+    p_build.add_argument("--skip-web", action="store_true", help="Skip WASM and frontend package builds.")
+    p_build.add_argument("--out-dir", default="build", help="Destination staging directory (default: build).")
+
+    # wasm
+    p_wasm = sub.add_parser(
+        "wasm",
+        help="Build splash2d-web via wasm-pack and stage WASM runtime extensions.",
+    )
+    p_wasm.add_argument("--dev", action="store_true", help="Build with debug symbols.")
+    p_wasm.add_argument(
+        "--if-missing",
+        action="store_true",
+        help="Skip rebuild if packages/web/dist/ already contains compiled WASM artifacts.",
+    )
+
+    # health
+    p_health = sub.add_parser(
+        "health",
+        help="Run security audit, clippy, coverage, tech debt, rustfmt, and unused dependency checks.",
+    )
+    p_health.add_argument("--security-only", action="store_true", help="Run only cargo audit.")
+    p_health.add_argument("--clippy-only", action="store_true", help="Run only cargo clippy.")
+    p_health.add_argument("--coverage-only", action="store_true", help="Run only cargo llvm-cov.")
+    p_health.add_argument("--tech-debt-only", action="store_true", help="Run only tech debt scanner.")
+    p_health.add_argument("--skip-coverage", action="store_true", help="Skip coverage analysis for faster runs.")
+    p_health.add_argument("--no-open", action="store_true", help="Do not open the HTML report in a browser.")
+    p_health.add_argument(
+        "--no-install",
+        action="store_true",
+        help="Do not auto-install missing cargo tools or rustup components.",
+    )
+    p_health.add_argument("--output-dir", default="reports", help="Output report directory (default: reports).")
+    p_health.add_argument("--json", action="store_true", help="Also emit reports/health_report.json.")
+
+    # ci
+    p_ci = sub.add_parser(
+        "ci",
+        help="Simulate .github/workflows/rust.yml locally using 'act' and Docker.",
+    )
+    p_ci.add_argument(
+        "--job",
+        default="splash-2d",
+        choices=VALID_JOBS,
+        help="CI job to simulate (default: splash-2d).",
+    )
+    p_ci.add_argument("--dry-run", action="store_true", help="Validate workflow steps without running containers.")
+    p_ci.add_argument("--verbose", action="store_true", help="Enable verbose act logging (-v).")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == "build":
+            run_full_build(
+                dev=args.dev,
+                skip_native=args.skip_native,
+                skip_web=args.skip_web,
+                out_dir=args.out_dir,
+            )
+        elif args.command == "wasm":
+            run_wasm_build(dev=args.dev, if_missing=args.if_missing)
+        elif args.command == "health":
+            run_health_check(
+                security_only=args.security_only,
+                clippy_only=args.clippy_only,
+                coverage_only=args.coverage_only,
+                tech_debt_only=args.tech_debt_only,
+                skip_coverage=args.skip_coverage,
+                no_open=args.no_open,
+                no_install=args.no_install,
+                output_dir=args.output_dir,
+                emit_json=args.json,
+            )
+        elif args.command == "ci":
+            run_local_ci(
+                job=args.job,
+                dry_run=args.dry_run,
+                verbose=args.verbose,
+            )
+        else:
+            parser.error(f"Unknown command: {args.command}")
+        return 0
+    except KeyboardInterrupt:
+        log("\n[!] Interrupted by user.", Color.YELLOW)
+        return 130
+    except Exception as exc:
+        log(f"\n[ERROR] {exc}", Color.RED)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

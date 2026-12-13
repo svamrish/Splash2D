@@ -1,0 +1,8 @@
+{
+  "moz:firefoxOptions": {
+    "args": ["-headless"]
+  },
+  "goog:chromeOptions": {
+    "args": ["--headless", "--disable-gpu", "--no-sandbox"]
+  }
+}

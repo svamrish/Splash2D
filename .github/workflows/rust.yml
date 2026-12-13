@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "wip"]
+  pull_request:
+    branches: ["main", "wip"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      splash_2d: ${{ steps.filter.outputs.splash_2d }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            splash_2d:
+              - 'crates/**'
+              - 'packages/**'
+              - 'scripts/build-wasm.mjs'
+              - 'scripts/run.mjs'
+              - 'scripts/splash.py'
+              - 'scripts/lib/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/rust.yml'
+
+  # =========================================================================
+  # Splash 2D & Charts Pipeline (Native Desktop, WebAssembly & TypeScript)
+  # =========================================================================
+  splash-2d:
+    name: Splash 2D & Charts (Native & Web)
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.splash_2d == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libasound2-dev libudev-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+        continue-on-error: true
+
+      - name: Run Clippy
+        run: cargo clippy --workspace -- -D warnings
+        continue-on-error: true
+
+      - name: Build Workspace (Release)
+        run: cargo build --workspace --release
+
+      - name: Run Native & Core Tests
+        run: cargo test --workspace --verbose
+
+      - name: Install wasm-pack
+        run: |
+          if ! command -v wasm-pack >/dev/null 2>&1; then
+            curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh -s -- -y
+          fi
+
+      - name: Build Splash 2D WebAssembly Package
+        run: |
+          node ./scripts/build-wasm.mjs
+          mkdir -p build/splash2d/wasm
+          cp -rf packages/web/dist/* build/splash2d/wasm/
+
+      - name: Run Splash 2D WebAssembly Tests (Headless Firefox)
+        working-directory: crates/engine-2d/web
+        run: wasm-pack test --headless --firefox
+        continue-on-error: true
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install Monorepo Dependencies
+        run: pnpm install
+
+      - name: Typecheck & Test Workspace Packages
+        run: |
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Build Frontend Monorepo Packages
+        run: |
+          pnpm run build:packages
+          mkdir -p build/charts
+          if [ -d "packages/charts/dist" ]; then cp -rf packages/charts/dist/* build/charts/; fi
+
+      - name: Upload Splash 2D WebAssembly Package
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: splash2d-wasm-pkg
+          path: build/splash2d/wasm/
+
+      - name: Upload Splash Charts Library Build
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: splash-charts-library
+          path: build/charts/
+          if-no-files-found: ignore

@@ -1,0 +1,39 @@
+{
+  "name": "@splash2d/web",
+  "version": "0.1.0",
+  "description": "WebAssembly bindings for Splash2D and Splash Charts",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/svamrish/Splash2D.git",
+    "directory": "packages/web"
+  },
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "dist",
+    "testing"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./testing": "./testing/mock-splash-web.js",
+    "./*": "./dist/*"
+  },
+  "sideEffects": [
+    "./dist/snippets/*"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-wasm.mjs --if-missing",
+    "build:wasm": "node ../../scripts/build-wasm.mjs"
+  }
+}

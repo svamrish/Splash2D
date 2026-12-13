@@ -1,0 +1,18 @@
+[package]
+name = "splash2d-charts"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native-compatible, high-performance 2D charting engine for Splash"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+splash-common.workspace = true
+splash2d-core.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

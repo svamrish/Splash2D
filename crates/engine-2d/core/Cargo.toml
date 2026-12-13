@@ -1,0 +1,34 @@
+[package]
+name = "splash2d-core"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core 2D rendering and animation engine for Splash2D"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+dyn-clone.workspace = true
+once_cell.workspace = true
+indexmap.workspace = true
+slab.workspace = true
+anyhow.workspace = true
+fontdue.workspace = true
+roxmltree.workspace = true
+lyon_tessellation.workspace = true
+lyon_path.workspace = true
+log.workspace = true
+splash-common.workspace = true
+uuid = { workspace = true, features = ["js"] }
+instant.workspace = true
+rayon = { workspace = true, optional = true }
+
+[features]
+rayon = ["dep:rayon"]
+parallel = ["rayon"]
+
+[dev-dependencies]
+pollster.workspace = true
+splash2d-core = { path = "." }
