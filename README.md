@@ -89,9 +89,16 @@ Releases are published to **crates.io** (`splash-common`, `splash2d-core`, `spla
 3. On the PR, `Release Preflight` enforces the `release/{major,minor,patch}/**` branch name, previews the target version, and runs tests, WASM/package builds, `cargo package`, and `pnpm publish --dry-run`.
 4. Merging the PR into `release` automatically stamps the bumped lockstep version in the runner workspace, publishes to crates.io and npm (`--provenance`), tags `vX.Y.Z` + creates a GitHub Release, and opens a version-sync PR back to `main` without ever pushing directly to `release`.
 
-### One-Time GitHub Setup
-- **Branch Ruleset (`release`)**: Require PRs before merging, restrict merges to repository owners/admins, block force pushes and deletions, and require `Release Preflight`.
-- **Environment (`release`)**: Add `CARGO_REGISTRY_TOKEN` and `NPM_TOKEN`, restrict deployment branches to `release` only, and optionally require owner approval.
+### One-Time GitHub & npm Setup
+- **GitHub Branch Ruleset (`release`)**: Require PRs before merging, restrict merges to repository owners/admins, block force pushes and deletions, and require `Release Preflight`.
+- **GitHub Environment (`release`)**: Add `CARGO_REGISTRY_TOKEN` (no `NPM_TOKEN` needed — npm uses OIDC Trusted Publishing), restrict deployment branches to `release` only, and optionally require owner approval.
+- **npm Trusted Publishing (OIDC)** on [npmjs.com](https://www.npmjs.com) for each package (`@splash2d/web`, `@splash2d/charts`, and any future plugin package):
+  1. For brand-new packages, publish the initial placeholder/v0.1.0 once locally (`pnpm run build:all && pnpm run publish:all`) so the package exists on npmjs.com.
+  2. In each package's **Settings → Trusted Publisher → GitHub Actions**, enter:
+     - **Organization or user:** `svamrish`
+     - **Repository:** `Splash2D`
+     - **Workflow filename:** `release.yml`
+     - **Environment name:** `release`
 
 ## License
 

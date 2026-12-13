@@ -238,9 +238,9 @@ jobs:
         uses: pnpm/action-setup@v4
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
           cache: "pnpm"
 
@@ -258,10 +258,8 @@ jobs:
         if: needs.version.outputs.is_dry_run == 'true'
         run: pnpm -r publish --dry-run --no-git-checks
 
-      - name: Publish Packages to npm
+      - name: Publish Packages to npm (OIDC Trusted Publishing)
         if: needs.version.outputs.is_dry_run != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: pnpm -r publish --access public --provenance --no-git-checks
 
   # =========================================================================
