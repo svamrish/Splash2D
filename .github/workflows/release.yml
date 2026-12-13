@@ -257,13 +257,13 @@ jobs:
           pnpm run typecheck
           pnpm run test
 
-      - name: Publish Packages to npm (Dry-Run)
+      - name: Stage Packages to npm (Dry-Run)
         if: needs.version.outputs.is_dry_run == 'true'
-        run: pnpm -r publish --dry-run --no-git-checks
+        run: pnpm -r stage publish --dry-run --no-git-checks
 
-      - name: Publish Packages to npm (OIDC Trusted Publishing)
+      - name: Stage Packages to npm (OIDC Trusted Publishing)
         if: needs.version.outputs.is_dry_run != 'true'
-        run: pnpm -r publish --access public --provenance --no-git-checks
+        run: pnpm -r stage publish --access public --provenance --no-git-checks
 
   # =========================================================================
   # Step 3: Tag Release, Merge to master & Open Version-Sync PR to main
