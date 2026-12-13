@@ -52,18 +52,23 @@ def _read_workspace_version() -> str:
 
 
 def _latest_v_tag() -> str | None:
+    """Return the highest successful release tag (vX.Y.Z) sorted numerically by SemVer."""
     res = run_cmd(
-        ["git", "tag", "-l", "v*", "--sort=-v:refname"],
+        ["git", "tag", "-l", "v*"],
         capture=True,
         check=False,
     )
     if res.returncode != 0:
         return None
+    candidates: list[tuple[tuple[int, int, int], str]] = []
     for line in (res.stdout or "").splitlines():
         tag = line.strip()
         if tag.startswith("v") and SEMVER_RE.match(tag[1:]):
-            return tag
-    return None
+            candidates.append((_parse_semver(tag[1:]), tag))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
 
 
 def parse_bump_from_branch(branch: str) -> str:
