@@ -2,9 +2,9 @@ name: Release (crates.io & npm)
 
 on:
   pull_request:
-    branches: ["release"]
+    branches: ["master"]
   push:
-    branches: ["release"]
+    branches: ["master"]
   workflow_dispatch:
     inputs:
       bump:
@@ -34,7 +34,7 @@ concurrency:
 
 jobs:
   # =========================================================================
-  # Gate 1: PR Preflight Check (runs on PRs targeting immutable `release`)
+  # Gate 1: PR Preflight Check (runs on PRs targeting immutable `master`)
   # =========================================================================
   preflight:
     name: Release Preflight
@@ -103,7 +103,7 @@ jobs:
         run: node ./scripts/run.mjs release dry-run
 
   # =========================================================================
-  # Step 1: Compute SemVer Version on Merge to Immutable `release` Branch
+  # Step 1: Compute SemVer Version on Merge to Immutable `master` Branch
   # =========================================================================
   version:
     name: Compute Release Version
@@ -290,7 +290,7 @@ jobs:
           git push origin "${TAG}"
           gh release create "${TAG}" --title "Splash2D ${TAG}" --generate-notes
 
-      - name: Open Version-Sync PR to main (keeps `release` immutable)
+      - name: Open Version-Sync PR to main (keeps `master` immutable)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -315,5 +315,5 @@ jobs:
             --base main \
             --head "${SYNC_BRANCH}" \
             --title "chore(release): sync manifests to ${TAG}" \
-            --body "Automated version sync after publishing **${TAG}** from the immutable \`release\` branch to crates.io and npm." \
+            --body "Automated version sync after publishing **${TAG}** from the immutable \`master\` branch to crates.io and npm." \
             || echo "Sync PR already exists."
