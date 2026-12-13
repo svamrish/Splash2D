@@ -1,6 +1,6 @@
 # Repository code owners (evaluated by GitHub from the target branch).
 # Real merge and publish enforcement is configured via GitHub Branch Rulesets
-# on `release` and the `release` GitHub Environment.
+# on `master` and the `release` GitHub Environment.
 * @svamrish
 /.github/ @svamrish
 /Cargo.toml @svamrish

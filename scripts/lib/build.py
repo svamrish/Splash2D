@@ -43,22 +43,36 @@ def _require_tool(name: str, install_hint: str) -> None:
         )
 
 
-def run_wasm_build(*, dev: bool = False, if_missing: bool = False) -> None:
-    """Build splash2d-web via wasm-pack and stage all discovered plugin WASM modules."""
+def run_wasm_build(
+    *,
+    dev: bool = False,
+    if_missing: bool = False,
+    include_webgl: bool = True,
+) -> None:
+    """Build splash2d-web (slim WebGPU+Canvas2D + optional on-demand WebGL variant) and stage plugins."""
     wasm_profile = "--dev" if dev else "--release"
     cargo_subdir = "debug" if dev else "release"
 
     web_crate_dir = REPO_ROOT / "crates" / "engine-2d" / "web"
     web_pkg_root = REPO_ROOT / "packages" / "web"
     web_dist_dir = web_pkg_root / "dist"
+    webgl_dist_dir = web_dist_dir / "webgl"
     web_ext_src_dir = web_pkg_root / "extensions"
     web_ext_dist_dir = web_dist_dir / "extensions"
 
-    if (
-        if_missing
-        and (web_dist_dir / "splash_web_bg.wasm").is_file()
+    slim_ready = (
+        (web_dist_dir / "splash_web_bg.wasm").is_file()
         and (web_dist_dir / "splash_web.js").is_file()
-    ):
+    )
+    webgl_ready = (
+        not include_webgl
+        or (
+            (webgl_dist_dir / "splash_web_webgl_bg.wasm").is_file()
+            and (webgl_dist_dir / "splash_web_webgl.js").is_file()
+        )
+    )
+
+    if if_missing and slim_ready and webgl_ready:
         log(
             "[@splash2d/web] Existing WASM build found in packages/web/dist/, skipping rebuild.",
             Color.GRAY,
@@ -69,7 +83,7 @@ def run_wasm_build(*, dev: bool = False, if_missing: bool = False) -> None:
     _require_tool("cargo", "https://rustup.rs/")
 
     log(
-        f"[@splash2d/web] Building Splash2D WebAssembly ({'dev' if dev else 'release'})...",
+        f"[@splash2d/web] Building Splash2D WebAssembly (WebGPU + Canvas2D, {'dev' if dev else 'release'})...",
         Color.CYAN,
     )
     web_dist_dir.mkdir(parents=True, exist_ok=True)
@@ -95,6 +109,34 @@ def run_wasm_build(*, dev: bool = False, if_missing: bool = False) -> None:
         generated_path = web_dist_dir / generated
         if generated_path.exists():
             generated_path.unlink()
+
+    if include_webgl:
+        log(
+            f"[@splash2d/web] Building on-demand WebGL WebAssembly variant ({'dev' if dev else 'release'})...",
+            Color.CYAN,
+        )
+        webgl_dist_dir.mkdir(parents=True, exist_ok=True)
+        run_cmd(
+            [
+                "wasm-pack",
+                "build",
+                str(web_crate_dir),
+                "--target",
+                "web",
+                "--out-dir",
+                str(webgl_dist_dir),
+                "--out-name",
+                "splash_web_webgl",
+                wasm_profile,
+                "--",
+                "--features",
+                "webgl",
+            ]
+        )
+        for generated in ("package.json", ".gitignore"):
+            generated_path = webgl_dist_dir / generated
+            if generated_path.exists():
+                generated_path.unlink()
 
     plugin_crates = discover_plugin_crates()
     if plugin_crates:

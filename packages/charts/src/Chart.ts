@@ -1,5 +1,9 @@
 import { Color, type ColorGradient } from './color';
-import { SplashCanvas, SplashChart as SplashChartWasm } from '@splash2d/web';
+import initSplash, {
+  loadWebGlRuntime,
+  SplashCanvas,
+  SplashChart as SplashChartWasm,
+} from '@splash2d/web';
 import { resolveGeoTopology } from './geo/loader';
 import type {
   AxisConfig,
@@ -469,14 +473,29 @@ export class Chart {
         : undefined;
     const supportsWebGpu = Boolean(nav && 'gpu' in nav && nav.gpu);
     const renderer = options.renderer ?? 'canvas';
-    const wantWebGpu =
-      renderer === 'webgpu' ? supportsWebGpu : renderer === 'auto' ? supportsWebGpu : false;
 
-    const splashCanvas = await SplashCanvas.create(htmlCanvas.id, wantWebGpu);
+    let splashCanvas: SplashCanvas;
+    let wantGpu: boolean;
+    if (renderer === 'webgl') {
+      wantGpu = true;
+      const gl = await loadWebGlRuntime();
+      splashCanvas = await gl.SplashCanvas.create(htmlCanvas.id, true);
+      Object.defineProperty(splashCanvas, Symbol.for('@splash2d/web.runtime'), {
+        value: gl,
+        enumerable: false,
+        configurable: true,
+      });
+    } else {
+      wantGpu =
+        renderer === 'webgpu' ? supportsWebGpu : renderer === 'auto' ? supportsWebGpu : false;
+      await initSplash();
+      splashCanvas = await SplashCanvas.create(htmlCanvas.id, wantGpu);
+    }
+
     const actualGpu =
       typeof (splashCanvas as unknown as { is_gpu?: () => boolean }).is_gpu === 'function'
         ? (splashCanvas as unknown as { is_gpu: () => boolean }).is_gpu()
-        : wantWebGpu;
+        : wantGpu;
     const backend: ChartBackend = actualGpu ? 'WebGPU' : 'Canvas2D';
 
     if (options.backgroundColor) {

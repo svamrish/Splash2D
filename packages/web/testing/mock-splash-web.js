@@ -45,4 +45,8 @@ export class SplashChart {
   free() {}
 }
 
+export async function loadWebGlRuntime() {
+  return { SplashCanvas, SplashChart, ShapeRef, default: init };
+}
+
 export default async function init() {}

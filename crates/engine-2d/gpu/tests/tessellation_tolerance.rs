@@ -17,13 +17,14 @@ fn test_tessellator_initialization() {
     assert_eq!(tessellator.max_tolerance, n32::from(0.001));
     assert_eq!(tessellator.min_size, ref_size);
     assert_eq!(tessellator.max_size, ref_size * 500.0);
-    assert!(tessellator.adaptive);
+    assert!(!tessellator.adaptive);
 }
 
 #[test]
 fn test_tolerance_calculation_bounds() {
     let ref_size = n32::from(1.0 / 600.0);
-    let tessellator = Tessellator::new(ref_size);
+    let mut tessellator = Tessellator::new(ref_size);
+    tessellator.set_adaptive(true);
 
     // Shapes <= min_size yield max_tolerance (0.001)
     let tol_zero = tessellator.calculate_tolerance(n32::from(0.0));
@@ -45,7 +46,8 @@ fn test_tolerance_calculation_bounds() {
 #[test]
 fn test_tolerance_calculation_interpolation() {
     let ref_size = n32::from(1.0 / 600.0);
-    let tessellator = Tessellator::new(ref_size);
+    let mut tessellator = Tessellator::new(ref_size);
+    tessellator.set_adaptive(true);
 
     // Midpoint: shape_size = ref_size * 250.0
     // ratio = (ref_size * 250.0) / (ref_size * 500.0) = 0.5
@@ -65,19 +67,21 @@ fn test_adaptive_tessellation_flag() {
     let ref_size = n32::from(1.0 / 600.0);
     let mut tessellator = Tessellator::new(ref_size);
 
-    assert!(tessellator.is_adaptive());
-    let shape_size = ref_size * 0.5; // <= min_size
-    assert_eq!(tessellator.calculate_tolerance(shape_size), 0.001);
-
-    // Turn off adaptive tessellation: must return fixed tolerance of 0.0001
-    tessellator.set_adaptive(false);
+    // Off by default: must return fixed tolerance of 0.0001
     assert!(!tessellator.is_adaptive());
+    let shape_size = ref_size * 0.5; // <= min_size
     assert_eq!(tessellator.calculate_tolerance(shape_size), 0.0001);
     assert_eq!(tessellator.calculate_tolerance(ref_size * 1000.0), 0.0001);
 
-    // Turn back on: returns calculated tolerance
+    // Turn on adaptive tessellation: returns calculated tolerance
     tessellator.set_adaptive(true);
+    assert!(tessellator.is_adaptive());
     assert_eq!(tessellator.calculate_tolerance(shape_size), 0.001);
+
+    // Turn back off: returns fixed tolerance of 0.0001
+    tessellator.set_adaptive(false);
+    assert!(!tessellator.is_adaptive());
+    assert_eq!(tessellator.calculate_tolerance(shape_size), 0.0001);
 }
 
 #[test]
@@ -135,7 +139,8 @@ fn test_tessellate_ellipse() {
 #[test]
 fn test_vertex_count_scales_with_shape_size() {
     let ref_size = n32::from(1.0 / 600.0);
-    let tessellator = Tessellator::new(ref_size);
+    let mut tessellator = Tessellator::new(ref_size);
+    tessellator.set_adaptive(true);
 
     // Small ellipse (small size -> higher tolerance -> fewer segments)
     let small_ellipse = Ellipse::new(NormVector::new(n32::from(0.005), n32::from(0.005)));

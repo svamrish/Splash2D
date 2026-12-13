@@ -77,21 +77,21 @@ pnpm run build:dist
 pnpm run release:dry-run
 ```
 
-## Release Process (Immutable `release` Branch)
+## Release Process (Immutable `master` Branch)
 
-Releases are published to **crates.io** (`splash-common`, `splash2d-core`, `splash2d-gpu`, `splash2d-charts`) and **npm** (`@splash2d/web`, `@splash2d/charts`) from the protected **`release`** branch via [`.github/workflows/release.yml`](.github/workflows/release.yml):
+Releases are published to **crates.io** (`splash-common`, `splash2d-core`, `splash2d-gpu`, `splash2d-charts`) and **npm** (`@splash2d/web`, `@splash2d/charts`) from the protected **`master`** branch via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. Day-to-day changes merge into `main`.
-2. When ready to publish, an authorized owner cuts a release branch from `main` matching one of the three SemVer bump patterns and opens a PR into **`release`**:
+2. When ready to publish, an authorized owner cuts a release branch from `main` matching one of the three SemVer bump patterns and opens a PR into **`master`**:
    - `release/patch/**` → increments **patch** (`X.Y.Z` → `X.Y.(Z+1)`)
    - `release/minor/**` → increments **minor** (`X.Y.Z` → `X.(Y+1).0`)
    - `release/major/**` → increments **major** (`X.Y.Z` → `(X+1).0.0`)
-3. On the PR, `Release Preflight` enforces the `release/{major,minor,patch}/**` branch name, previews the target version, and runs tests, WASM/package builds, `cargo package`, and `pnpm publish --dry-run`.
-4. Merging the PR into `release` automatically stamps the bumped lockstep version in the runner workspace, publishes to crates.io and npm (`--provenance`), tags `vX.Y.Z` + creates a GitHub Release, and opens a version-sync PR back to `main` without ever pushing directly to `release`.
+3. Creating/pushing the `release/{major,minor,patch}/**` branch (and opening the PR to `master`) automatically runs `Release Preflight`, which validates the branch name, previews the target version, and runs tests, WASM/package builds, `cargo package`, and `pnpm publish --dry-run`.
+4. Merging the PR into `master` automatically stamps the bumped lockstep version in the runner workspace, publishes to crates.io and npm (`--provenance`), tags `vX.Y.Z` + creates a GitHub Release, and opens a version-sync PR back to `main` without ever pushing directly to `master`.
 
 ### One-Time GitHub & npm Setup
-- **GitHub Branch Ruleset (`release`)**: Require PRs before merging, restrict merges to repository owners/admins, block force pushes and deletions, and require `Release Preflight`.
-- **GitHub Environment (`release`)**: Add `CARGO_REGISTRY_TOKEN` (no `NPM_TOKEN` needed — npm uses OIDC Trusted Publishing), restrict deployment branches to `release` only, and optionally require owner approval.
+- **GitHub Branch Ruleset (`master`)**: Require PRs before merging, restrict merges to repository owners/admins, block force pushes and deletions, and require `Release Preflight`.
+- **GitHub Environment (`release`)**: Add `CARGO_REGISTRY_TOKEN` (no `NPM_TOKEN` needed — npm uses OIDC Trusted Publishing), restrict deployment branches to `master` only, and optionally require owner approval.
 - **npm Trusted Publishing (OIDC)** on [npmjs.com](https://www.npmjs.com) for each package (`@splash2d/web`, `@splash2d/charts`, and any future plugin package):
   1. For brand-new packages, publish the initial placeholder/v0.1.0 once locally (`pnpm run build:all && pnpm run publish:all`) so the package exists on npmjs.com.
   2. In each package's **Settings → Trusted Publisher → GitHub Actions**, enter:

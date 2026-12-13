@@ -52,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip rebuild if packages/web/dist/ already contains compiled WASM artifacts.",
     )
+    p_wasm.add_argument(
+        "--no-webgl",
+        action="store_true",
+        help="Skip building the optional on-demand WebGL WASM variant.",
+    )
 
     # health
     p_health = sub.add_parser(
@@ -127,7 +132,11 @@ def main(argv: list[str] | None = None) -> int:
                 out_dir=args.out_dir,
             )
         elif args.command == "wasm":
-            run_wasm_build(dev=args.dev, if_missing=args.if_missing)
+            run_wasm_build(
+                dev=args.dev,
+                if_missing=args.if_missing,
+                include_webgl=not args.no_webgl,
+            )
         elif args.command == "health":
             run_health_check(
                 security_only=args.security_only,

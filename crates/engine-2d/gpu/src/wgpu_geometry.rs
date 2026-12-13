@@ -252,10 +252,12 @@ impl GpuGeometryManager {
             let needs_shrink = current_size > 4 * 1024 * 1024 && current_size > required_size * 4;
             if needs_grow || needs_shrink {
                 self.buffer.destroy();
+                let max_buffer_size = device.limits().max_buffer_size;
                 let alloc_size = (required_size.saturating_mul(2))
                     .max(256 * 1024)
                     .div_ceil(256)
                     * 256;
+                let alloc_size = alloc_size.min(max_buffer_size).max(required_size);
                 self.buffer = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("Splash Render Update - Shapes"),
                     size: alloc_size,
