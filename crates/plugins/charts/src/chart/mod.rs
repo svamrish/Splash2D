@@ -517,6 +517,7 @@ impl ChartController {
                 toggled_slice: self.toggled_slice,
                 text_color: contrast.legend_text,
                 is_light_surface: contrast.is_light_surface,
+                color_scale: self.options.color_scale.as_deref(),
                 geo: self.options.geo.as_ref(),
                 geo_topology: self.cached_geo_topology.as_ref(),
             };

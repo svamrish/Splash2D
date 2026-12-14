@@ -174,6 +174,8 @@ export interface ChartOptions {
   animationDuration?: number;
   maxRenderPoints?: number;
   binCount?: number;
+  /** Optional color stops for continuous color scales (e.g. heatmap / choropleth gradients). */
+  colorScale?: (Color | string)[];
   geo?: GeoConfig;
 }
 

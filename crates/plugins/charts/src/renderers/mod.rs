@@ -180,6 +180,8 @@ pub struct SeriesRenderContext<'a> {
     pub text_color: [f32; 4],
     /// Whether the active chart card surface is light (for theme-aware geo land/border defaults).
     pub is_light_surface: bool,
+    /// Optional custom hex stops for continuous color scales (heatmap / choropleth).
+    pub color_scale: Option<&'a [String]>,
     /// Optional geographical configuration.
     pub geo: Option<&'a GeoConfig>,
     /// Optional cached parsed geographic topology.

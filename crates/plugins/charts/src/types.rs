@@ -499,6 +499,9 @@ pub struct ChartOptions {
     /// Optional explicit bin count for histogram charts (auto-computed via Sturges' rule when `None`).
     #[serde(default)]
     pub bin_count: Option<usize>,
+    /// Optional hex color stops for continuous color scales (e.g. heatmap / choropleth gradients).
+    #[serde(default)]
+    pub color_scale: Option<Vec<String>>,
     /// Optional geographical configuration for `Choropleth`, `GeoScatter`, and `GeoFlow` charts.
     #[serde(default)]
     pub geo: Option<GeoConfig>,
@@ -547,6 +550,7 @@ impl Default for ChartOptions {
             series_material: None,
             max_render_points: default_max_render_points(),
             bin_count: None,
+            color_scale: None,
             geo: None,
         }
     }

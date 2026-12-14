@@ -328,7 +328,8 @@ impl SeriesRenderer for HeatmapSeriesRenderer {
         let n_rows = matrix.rows.len().max(1);
         let total_cells = n_cols * n_rows;
 
-        let color_scale = ScaleColor::new((matrix.min_val, matrix.max_val));
+        let color_scale =
+            ScaleColor::from_hex_stops((matrix.min_val, matrix.max_val), ctx.color_scale);
         let x_band = ctx
             .x_scale
             .bandwidth()

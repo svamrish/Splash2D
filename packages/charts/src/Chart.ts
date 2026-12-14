@@ -387,6 +387,10 @@ export function serializeChartOptionsForSplash(
     animation_duration_ms: options.animationDuration ?? 650,
     max_render_points: options.maxRenderPoints ?? 2000,
     bin_count: options.binCount ?? null,
+    color_scale:
+      options.colorScale && options.colorScale.length > 0
+        ? options.colorScale.map((c) => (typeof c === 'string' ? c : c.toString()))
+        : null,
   };
 
   if (options.xAxis) result['x_axis'] = serializeAxisConfigForSplash(options.xAxis);

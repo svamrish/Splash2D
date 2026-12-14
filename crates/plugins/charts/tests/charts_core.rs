@@ -1314,3 +1314,130 @@ fn set_x_domain_clips_line_area_and_bar_within_plot_area() {
         );
     }
 }
+
+#[test]
+fn heatmap_custom_two_color_scale_applies_to_colorbar_and_cells() {
+    let stops = vec!["#112233".to_string(), "#ff8800".to_string()];
+    let scale = ScaleColor::from_hex_stops((0.0, 100.0), Some(&stops));
+    assert_eq!(scale.stops.len(), 2);
+    let lo = scale.map(0.0);
+    let hi = scale.map(100.0);
+    assert!((lo[0] - 0x11 as f32 / 255.0).abs() < 0.01);
+    assert!((hi[0] - 1.0).abs() < 0.01);
+    assert!((hi[2] - 0.0).abs() < 0.01);
+
+    let mut hm_ctrl = ChartController::new(ChartOptions {
+        chart_type: ChartType::Heatmap,
+        animated: false,
+        color_scale: Some(stops),
+        ..Default::default()
+    });
+    let mut ds = ChartDataset::from_xy("hm", "Heat", vec![0.0, 1.0], vec![0.0, 1.0], 0);
+    ds.z = vec![10.0, 90.0];
+    hm_ctrl.set_datasets(vec![ds]);
+    let mut hm_sink = RecordingSceneSink::new();
+    hm_ctrl.render(&mut hm_sink, false);
+
+    let chrome_grads: Vec<_> = hm_sink
+        .active_slots
+        .iter()
+        .filter_map(|(&slot, &(layer, _))| {
+            (layer == LAYER_CHROME)
+                .then(|| hm_sink.fill_gradients.get(&slot))
+                .flatten()
+        })
+        .collect();
+    assert_eq!(chrome_grads.len(), 1);
+    match chrome_grads[0] {
+        splash2d_core::gfx::gradient::ColorGradient::Linear(lg) => {
+            assert_eq!(lg.stops.len(), 2);
+            assert_eq!(lg.stops[0].color.r, 0x11);
+            assert_eq!(lg.stops[0].color.g, 0x22);
+            assert_eq!(lg.stops[0].color.b, 0x33);
+            assert_eq!(lg.stops[1].color.r, 0xff);
+            assert_eq!(lg.stops[1].color.g, 0x88);
+            assert_eq!(lg.stops[1].color.b, 0x00);
+        }
+        other => panic!("expected LinearGradient colorbar, got {other:?}"),
+    }
+}
+
+#[test]
+fn numeric_x_bar_chart_fills_plot_area_without_trailing_nice_space() {
+    let mut ctrl = ChartController::new(ChartOptions {
+        chart_type: ChartType::Bar,
+        animated: false,
+        show_values: false,
+        ..Default::default()
+    });
+    let xs: Vec<f64> = (1..=11).map(|i| i as f64).collect();
+    let ys: Vec<f64> = vec![20.0, 40.0, 60.0, 80.0, 100.0, 75.0, 50.0, 90.0, 30.0, 65.0, 85.0];
+    ctrl.set_datasets(vec![ChartDataset::from_xy("b", "Sales", xs, ys, 0)]);
+
+    let mut sink = RectCaptureSink::default();
+    ctrl.render(&mut sink, false);
+
+    let pa = ctrl.layout().expect("layout").plot_area;
+    assert_eq!(sink.series_rects.len(), 11);
+
+    let first_left = sink
+        .series_rects
+        .iter()
+        .map(|r| r.x)
+        .fold(f32::INFINITY, f32::min);
+    let last_right = sink
+        .series_rects
+        .iter()
+        .map(|r| r.x + r.width)
+        .fold(f32::NEG_INFINITY, f32::max);
+
+    let left_gap = first_left - pa.x;
+    let right_gap = (pa.x + pa.width) - last_right;
+    assert!(
+        left_gap >= 0.0 && left_gap <= 12.0,
+        "unexpected leading gap {left_gap}px (plot_area.x={}, first_left={first_left})",
+        pa.x
+    );
+    assert!(
+        right_gap >= 0.0 && right_gap <= 12.0,
+        "unexpected trailing gap {right_gap}px (plot_right={}, last_right={last_right})",
+        pa.x + pa.width
+    );
+    assert!(
+        (left_gap - right_gap).abs() <= 1.0,
+        "leading ({left_gap}) and trailing ({right_gap}) gaps should be symmetric"
+    );
+
+    // Line and Area charts with numeric X (e.g. 1..=11) should also span exact plot bounds
+    for ct in [ChartType::Line, ChartType::Area] {
+        let mut lctrl = ChartController::new(ChartOptions {
+            chart_type: ct,
+            animated: false,
+            ..Default::default()
+        });
+        let xs: Vec<f64> = (1..=11).map(|i| i as f64).collect();
+        let ys: Vec<f64> = vec![20.0, 40.0, 60.0, 80.0, 100.0, 75.0, 50.0, 90.0, 30.0, 65.0, 85.0];
+        lctrl.set_datasets(vec![ChartDataset::from_xy("l", "Trend", xs, ys, 0)]);
+        let mut lsink = RecordingSceneSink::new();
+        lctrl.render(&mut lsink, false);
+        let lpa = lctrl.layout().expect("layout").plot_area;
+        let first_hit = lctrl
+            .pointer_move(&mut lsink, lpa.x + 1.0, lpa.y + lpa.height * 0.5, None)
+            .expect("should hit first point at left edge");
+        let last_hit = lctrl
+            .pointer_move(&mut lsink, lpa.x + lpa.width - 1.0, lpa.y + lpa.height * 0.5, None)
+            .expect("should hit last point at right edge");
+        assert!(
+            (first_hit.screen_x - lpa.x).abs() <= 2.0,
+            "{ct:?} first point {} did not reach plot_area.x {}",
+            first_hit.screen_x,
+            lpa.x
+        );
+        assert!(
+            (last_hit.screen_x - (lpa.x + lpa.width)).abs() <= 2.0,
+            "{ct:?} last point {} did not reach plot_right {}",
+            last_hit.screen_x,
+            lpa.x + lpa.width
+        );
+    }
+}

@@ -262,7 +262,7 @@ fn build_index_scale(
                 raw_dom,
                 index_range,
                 &options.x_axis,
-                allow_x_nice,
+                allow_x_nice && options.chart_type == ChartType::Scatter,
             );
             let dom = s.domain;
             (Box::new(s), dom)
@@ -315,15 +315,16 @@ fn compute_value_domain(
     if !min_y.is_finite() || !max_y.is_finite() {
         return (0.0, 100.0);
     }
+    let headroom = if options.show_values { 0.08 } else { 0.0 };
     if min_y >= 0.0 {
         let span = max_y.max(1.0);
-        (0.0, max_y + span * 0.1)
+        (0.0, max_y + span * headroom)
     } else if max_y <= 0.0 {
         let span = (-min_y).max(1.0);
-        (min_y - span * 0.1, 0.0)
+        (min_y - span * headroom, 0.0)
     } else {
         let span = (max_y - min_y).max(1.0);
-        (min_y - span * 0.1, max_y + span * 0.1)
+        (min_y - span * headroom, max_y + span * headroom)
     }
 }
 

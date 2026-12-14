@@ -186,7 +186,7 @@ pub(super) fn render_heatmap_colorbar(
         (hm.min_val, hm.max_val, hm.metric_label)
     };
 
-    let color_scale = ScaleColor::new((min_v, max_v));
+    let color_scale = ScaleColor::from_hex_stops((min_v, max_v), options.color_scale.as_deref());
     let text_color = options
         .legend
         .text_color

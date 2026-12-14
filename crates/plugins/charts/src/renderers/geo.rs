@@ -240,7 +240,7 @@ impl SeriesRenderer for ChoroplethSeriesRenderer {
             max_v = min_v + 1.0;
         }
 
-        let color_scale = ScaleColor::new((min_v, max_v));
+        let color_scale = ScaleColor::from_hex_stops((min_v, max_v), ctx.color_scale);
         let land_fill = geo
             .land_color
             .as_deref()

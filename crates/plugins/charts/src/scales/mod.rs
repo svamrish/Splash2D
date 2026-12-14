@@ -369,6 +369,30 @@ impl ScaleColor {
         }
     }
 
+    /// Creates a color ramp with explicit RGBA stops, falling back to [`ScaleColor::new`] if empty.
+    pub fn with_stops(domain: (f64, f64), stops: Vec<[f32; 4]>) -> Self {
+        if stops.is_empty() {
+            Self::new(domain)
+        } else {
+            Self { domain, stops }
+        }
+    }
+
+    /// Creates a color ramp from optional CSS hex strings, falling back to [`ScaleColor::new`] when
+    /// `None` or empty.
+    pub fn from_hex_stops(domain: (f64, f64), hex_stops: Option<&[String]>) -> Self {
+        match hex_stops {
+            Some(list) if !list.is_empty() => {
+                let stops = list
+                    .iter()
+                    .map(|hex| crate::config::parse_hex_rgba(hex))
+                    .collect();
+                Self::with_stops(domain, stops)
+            }
+            _ => Self::new(domain),
+        }
+    }
+
     /// Converts this color ramp into a horizontal Splash [`LinearGradient`] (`[0, 0.5]` -> `[1, 0.5]`).
     pub fn to_linear_gradient(&self) -> splash2d_core::gfx::gradient::LinearGradient {
         use splash2d_core::gfx::{color::Color, gradient::LinearGradient};
